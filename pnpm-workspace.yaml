@@ -10,7 +10,6 @@ packages:
   - packages/bench-viewer
   - src/neurotic_docx_bench/utils/docxodus
   - src/neurotic_docx_bench/utils/folio
-  - src/neurotic_docx_bench/utils/superdoc
   - live-bench/frontend
 
 # pnpm reads overrides only from the workspace root, so the frontend's npm

@@ -85,8 +85,6 @@ generate_scripts:
     command: "uv run bench accept corpus/word_based/docx_redlines_word --out corpus/word_based/docx_accepted_word"
   - name: roundtrips-node
     command: "node scripts/generate-roundtrips.mjs --all"
-  - name: roundtrips-superdoc
-    command: "uv run python scripts/generate-roundtrips-superdoc.py"
   # No --force. corpus/word_based/pdf_source IS the visual_rendering oracle and
   # is pinned in oracle_manifest.json. Re-rendering it produces pixel-identical
   # PDFs (verified: 0 differing pixels at 144 dpi) with fresh /CreationDate, so
@@ -294,14 +292,6 @@ runs:
   # 2.15.0 on the Word-truth pools (803 pairs, 744 with a Word reference) refuses
   # most pairs (header/footer topology, shared definitions, numbering replay):
   # 648 of 744 score zero.
-  - name: superdoc
-    python_package: "superdoc-sdk==2.25.0" # installed version → tool_version
-    generate: "uv run python -m neurotic_docx_bench.superdoc_gen --out=$RUN_DIR/docx --tool=superdoc"
-    render: soffice
-    jobs: 1
-    vendor: superdoc
-    benchmarks: [accepted_changes, script_redlines, roundtrip]
-
   # (4e) redlines — houfu/redlines pure-text differ (MIT). Extracts paragraph text
   # from base/next DOCX, runs Redlines (+ nupunkt when installed), writes a new
   # DOCX with w:ins/w:del. Text-level baseline only — no OOXML structure fidelity.
@@ -321,14 +311,6 @@ runs:
   # --ignore-scripts --config.strict-dep-builds=false` at repo root
   # `superdoc-redlines/` (gitignored; see AGENTS.md "Adding a tool").
   # Version = the clone's package.json version.
-  - name: superdoc-redlines
-    dist: superdoc-redlines
-    generate: "uv run python -m neurotic_docx_bench.superdoc_redlines_gen --out=$RUN_DIR/docx --tool=superdoc-redlines --repo=superdoc-redlines"
-    render: soffice
-    jobs: 1
-    vendor: superdoc-redlines
-    benchmarks: [script_redlines]
-
   # (4f) jubarte-rust — canonical ~/T/jubarte-redlines CLI (Rust Word-mode comparer).
   # Install target/release/jubarte as utils/jubarte/jubarte-rust/redline; see
   # docs/GET_JUBARTE_RUST.md for the source-to-bench map.
@@ -355,14 +337,6 @@ runs:
   # (4b) superdoc via the TypeScript SDK (@superdoc-dev/sdk) — same Document Engine
   # family as the Python SDK, JS runtime. Pinned independently of superdoc-sdk
   # (see the three-package note at the top).
-  - name: superdoc-ts
-    package: "@superdoc-dev/sdk@1.21.3" # npm-resolved → tool_version
-    generate: "node --import tsx scripts/generate-native-redlines.ts --method=superdoc-ts --out=$RUN_DIR/docx --run-dir=$RUN_DIR --tool=superdoc-ts"
-    render: soffice
-    jobs: 1
-    vendor: superdoc
-    benchmarks: [script_redlines]
-
   # (4c) superdoc-native — SuperDoc's OWN in-process engine
   # (Editor.commands.compareDocuments + replayDifferences), run through SuperDoc's own
   # Vite/vitest toolchain (packages/super-editor needs its Vite path aliases + happy-dom),
@@ -371,50 +345,9 @@ runs:
   # see AGENTS.md "Adding a tool"). `dist` points at packages/super-editor (has its own
   # package.json version) rather than the whole monorepo, so version resolution doesn't
   # hash node_modules.
-  - name: superdoc-native
-    dist: superdoc/packages/super-editor
-    generate: "node --import tsx scripts/generate-native-redlines.ts --method=superdoc-native --out=$RUN_DIR/docx --run-dir=$RUN_DIR --tool=superdoc-native"
-    render: soffice
-    jobs: 1
-    vendor: superdoc
-    benchmarks: [script_redlines]
-
   # (4d) superdoc-playwright-* — render DOCX through the SuperDoc *editor* (npm package
   # `superdoc@1.44.1`, NOT the Python/TS SDK 1.19.2). Same pattern as folio-playwright-*:
   # one run per visual_* oracle corpus. Harness lives under utils/superdoc.
-  - name: superdoc-playwright-rendering
-    package: "superdoc@2.18.0"
-    docx: corpus/word_based/docx_source
-    render: playwright
-    jobs: 1
-    vendor: superdoc
-    benchmarks: [visual_rendering]
-    harness: &superdoc-harness
-      server: "cd src/neurotic_docx_bench/utils/superdoc && npx vite --port 9106 --host 127.0.0.1 --strictPort"
-      url: "http://127.0.0.1:9106/"
-      file_input: "#fileInput"
-      page_selector: ".superdoc-page"
-      readiness_js: "window.__superdocReady === true && window.__superdocLayoutStable === true && window.__superdocFontsReady === true"
-      timeout_ms: 90000
-
-  - name: superdoc-playwright-redlines
-    package: "superdoc@2.18.0"
-    docx: corpus/word_based/docx_redlines_word
-    render: playwright
-    jobs: 1
-    vendor: superdoc
-    benchmarks: [visual_redlines]
-    harness: *superdoc-harness
-
-  - name: superdoc-playwright-accepted
-    package: "superdoc@2.18.0"
-    docx: corpus/word_based/docx_accepted_word
-    render: playwright
-    jobs: 1
-    vendor: superdoc
-    benchmarks: [visual_accepted_changes]
-    harness: *superdoc-harness
-
   # Sanity/self-fidelity baseline: render the Word redline DOCX via LibreOffice and score
   # against the same redline as Word rendered it (identity ⇒ 100; validates the pipeline).
   # - name: word-redlines-soffice
