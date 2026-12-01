@@ -1,15 +1,18 @@
 # Why Word refuses docx4j's redlines: report of the Linux session
 
 Written 2 December 2026 by the Linux session, following `PLUTEXT_WINDOWS_BRIEF.md` on branch
-`plutext/docx4j-mac-findings`. Nothing here has been pushed, uploaded or posted, and no Word was driven.
+`plutext/docx4j-mac-findings`. Nothing here has been pushed, uploaded or posted. Word for Windows opened four synthetic files only, on Jason's word.
 Per-pair data: `plutext/docx4j/linux_offline_findings.csv`. Work files are in `~/neurotic_bench_docx4j/`
 (scripts, outputs, analysis), outside the repository.
 
 ## Summary
 
-- **Word for Windows was not used.** The bridge to the Windows VM answers Word's "found unreadable content… recover?"
-  prompt with Yes, and in 230 past results it has never shown Part/Line/Column. Jason chose to do the offline work
-  first (task 2). Tasks 3 and 4 are not done.
+- **Word for Windows confirms the cause.** Word 16.0.20326.20318, through the VM bridge, opened a one-paragraph
+  file whose only defect is deleted text as `w:t` as "unreadable content", in both runs. It recovered the file by
+  turning the deletion back into live text. The same file with `w:delText` opened silently, and so did nested
+  revisions.
+- **No Part/Line/Column.** Word for Windows gave only the Yes/No prompt, like Word for Mac. docx4j's own outputs
+  weren't sent to Windows Word (tasks 3 and 4), since the Mac session's Word tests already cover them.
 - **All 87 docx4j redlines that Word for Mac refused write deleted text as `w:t`, not `w:delText`. None of the 5
   that scored does.** Source: `docx4j-diffx/src/main/resources/org/docx4j/diff/diffx2wml.xslt`, the catch-all
   `text()` template.
@@ -32,7 +35,7 @@ Per-pair data: `plutext/docx4j/linux_offline_findings.csv`. Work files are in `~
 |---|---|
 | 1. Regenerate the 100 redlines | Yes, on Linux, at docx4j `97384e3d` (see Setup) |
 | 2. Offline: schema validation, compare with `next`, what the 70 share | Yes |
-| 3. Word for Windows, by hand or scripted | **No.** See "The bridge" |
+| 3. Word for Windows, by hand or scripted | Partly: four synthetic one-variable files through the bridge, not docx4j's outputs. See "Word for Windows test" |
 | 4. Render to PDF and score | No |
 
 ### The bridge
@@ -224,14 +227,79 @@ The 17 with `w14:paraId`/`textId` ≥ 0x80000000:
 So the evidence that Word refuses a file for its paraIds alone is weak. Normalising them would still be right,
 since the spec forbids those values, but it's unlikely to be what makes these 17 open.
 
-## Word test (approved by Jason on 2 December, pending)
+## Rerun at docx4j `c198d82a2` (docx4j-76's fixes)
 
-Jason approved the four synthetic files in this session ("Yes, run it"), staged by `docx4j-portfolio`. The set
-`ndb-deltext-s1` is 8 `save` → docx jobs, two of each file, prepared in `~/neurotic_bench_docx4j/staging/` and
-handed to `docx4j-portfolio` on 2 December. Results go here when they come back. Each file changes one thing.
-Word for Mac has since confirmed defect 1 on real outputs, so this round mainly checks that Word for Windows agrees,
-and whether it objects to nesting (s2, s3), which Word for Mac tolerated. Expected: s0 silent; s1 repaired or
-refused; s2 and s3 probably silent.
+docx4j-76 fixed the diffx defects in `c198d82a2`, on `VERSION_17_3_8`, local and unpushed. That commit covers:
+- `w:delText`, including the empty-`w:delText` template;
+- paragraph matching by content, not token count;
+- the swapped fallback for large changed ranges;
+- accepting the inputs' tracked changes first;
+- no `r:id` on bookmark links;
+- each composed rel registered once;
+- composed parts loaded before they move;
+- `Requires` kept on deleted `mc:Choice`;
+- deleted rows that hold insertions;
+- out-of-range paraIds dropped.
+
+I fetched it into the work clone and built it the same way. Its `diffx2wml.xslt` in the jar is byte-identical to
+the commit. I then reran the 100 pairs with the unchanged wrapper (outputs in
+`~/neurotic_bench_docx4j/out_c198d82a2/`).
+
+- **Compares: 99 of 100.** The one failure is `accec0538a…` vs `d72fd74138…`: that input's `_rels/.rels` names a
+  missing `docProps/thumbnail.jpeg`, and docx4j can't save the package even on its own.
+- **None of the refusal causes remains.** No `w:t` under `w:del`, no `r:*` attribute without a relationship, no
+  duplicate relationship or revision ids, no directly nested `w:ins`/`w:del`, and no paraId or textId ≥ 0x80000000.
+- **Four smaller issues remain.** They give new schema errors in 11 outputs; Word hasn't been asked about them:
+  1. **In the compare: `wp:align` is lost from the `wp:positionH`/`wp:positionV` of deleted anchored drawings**
+     (4 pairs, Transitional inputs, e.g. `accec0538a…` vs `6d773ca294…`): `<wp:positionH relativeFrom="page">
+     <wp:align>center</wp:align></wp:positionH>` becomes `<wp:positionH relativeFrom="page"/>`, while
+     `wp:posOffset` survives. A plain docx4j load and save of the same input keeps them, so it's the diff.
+     `af4645ebd0…` had it at `97384e3d` too.
+  2. **Not the compare: Strict → Transitional on load.** A plain load and save of `60697d46b7_strict01.docx`
+     gives exactly the errors of its compare output: `w:tab` without `w:val`, and drawing elements out of order or
+     empty. 3 outputs have this; their `next` is Strict.
+  3. **Content-type overrides kept for parts docx4j drops** (`/word/styles.xml` that the input's rels never
+     named; `/word/media/image4.bin`): 4 outputs.
+  4. **`mc:Fallback` holding a `w:p` inside a `w:p`** (`a21c45464c…`), as the Mac report noted.
+
+I've sent all four to docx4j-76.
+- **Issue 1:** it confirmed the cause and fixed it, uncommitted pending Jason. diffx marks a deleted drawing's values
+  deleted too (`<wp:align dfx:delete="true"><del>left</del></wp:align>`), and the ordinary `del` template then wrote
+  a whole `w:del` revision inside `wp:align`. That revision was lost on unmarshalling, which emptied the element.
+  docx4j-76 reports that every empty position in these pairs now keeps its `wp:align`, and that revision counts are
+  unchanged.
+- **Issues 2 to 4:** these go to Jason as separate docx4j defects, outside the compare.
+
+Whether Word opens the `c198d82a2` outputs needs a Word run: the Mac's step 3
+again, or a bridge round, which would need Jason's word since these files come from the corpus.
+
+## Word for Windows test (2 December 2026)
+
+**Measured with Word 16.0.20326.20318 on Windows (en-AU), through the VM bridge (`958f35f`), 07:41:25 to 07:45:40.**
+
+Jason approved the four synthetic files in this session ("Yes, run it"), and cleared the day of golden cuts in the
+VM session. `docx4j-portfolio` staged set `ndb-deltext-s1`:
+- 8 `save` → docx jobs, two of each file;
+- between two runs of its own control file (`mu-00`).
+
+All 10 jobs completed and none stopped the round. Both controls were silent. The inputs Word opened match the
+sha256s below. I read every `result.json` and the saved bodies myself, read-only.
+
+| File | Both runs | Dialog | What Word's save shows |
+|---|---|---|---|
+| s0 control (`w:delText`) | silent | none | the `w:ins` and `w:del` as written |
+| s1 `w:t` in `w:del` | **repaired** | "Word found unreadable content in s1_t_in_del.docx. Do you want to recover the contents of this document? If you trust the source of this document, click Yes." [Yes, No]; no Show Repairs, no COM error | **the deletion is gone**: " deleted text" is ordinary live text, merged into the next run; the insertion is kept |
+| s2 `w:ins` in `w:ins` | silent | none | collapsed to one `w:ins`; the body equals s0's |
+| s3 `w:del` in `w:del` | silent | none | collapsed to one `w:del`; the body equals s0's |
+
+So on Word for Windows:
+- **Defect 1 on its own** raises "unreadable content", with no more detail than on the Mac (no Part/Line/Column).
+- **Recovering such a file is worse than a refusal.** It silently turns docx4j's deletions back into document text,
+  so a recovered redline shows deleted text as if it were still there.
+- **Nesting (defect 2)** is accepted silently and normalised, as on the Mac.
+
+Word for Windows and Word for Mac therefore agree on both. The outputs (`result.json`, Word's saved docx and
+`dialog-1.png`) stay on the bridge share and in no repository.
 
 | File (`~/neurotic_bench_docx4j/wordtest/`) | sha256 | What it is |
 |---|---|---|
@@ -240,8 +308,8 @@ refused; s2 and s3 probably silent.
 | `synthetic/s2_ins_in_ins.docx` | `e3605e46…f87b` | s0 with the `w:ins` wrapped in another `w:ins` |
 | `synthetic/s3_del_in_del.docx` | `67dea60e…cc21` | s0 with the `w:del` wrapped in another `w:del` |
 
-The four synthetic files are built for the purpose, so the VM may run them under its own rules, given a clear day.
-Two corpus-derived files would follow on Jason's word: the crash-report pair's docx4j output
+The four synthetic files were built for the purpose, so they ran under the VM's own rule 10. Two corpus-derived
+files were prepared but not sent, since the Mac's tests cover them: the crash-report pair's docx4j output
 (`119eb9fd…b71`) and the same file with only its one `w:t` renamed `w:delText` (`0a1badc333_patched_deltext.docx`,
 `013292d5…7750`; `scripts/patch_deltext.py` changes nothing else).
 
