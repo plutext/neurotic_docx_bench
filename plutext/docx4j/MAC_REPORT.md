@@ -214,13 +214,37 @@ scores 0, but now in seconds, and the prompt's text is logged.
     hyperlinks and 3 images among the 7), which is enough for "unreadable content".
   - One output (`dcf7dd476f…`) has no `word/_rels/document.xml.rels` at all.
   - No output points a hyperlink, image, header or footer at a part of the wrong type.
-  - **63 have no relationship defect and valid paraIds.** Their cause is still open.
+  - 63 have no relationship defect and valid paraIds.
+
+**The main cause: deleted text written as `w:t`, not `w:delText` (2 December, tested with this Word).**
+- **Every one of the 87 refused outputs** has `w:t` inside `w:del`. None of the 5 that scored do.
+- **The bug.** In `diffx2wml.xslt`, the `dfx:del` template (around line 673) emits `w:del` and applies
+  templates to its children. A text node there falls to the generic `text()` template (around line 298),
+  which always writes `w:r/w:t`. Example from `0a1badc333…`: `<w:del …><w:r><w:t xml:space="preserve">Document
+  without sectPr</w:t></w:r></w:del>`.
+- **The test.** The package and body were narrowed down first. Word opens docx4j's package with `next`'s
+  `document.xml`, and refuses `next`'s package with docx4j's `document.xml`. Then:
+  - 5 outputs were tried as they were and with only `w:t`→`w:delText` changed inside `w:del`. All 5 were
+    refused as they were, and all 5 opened when fixed.
+  - With the same change, **58 of the 62 distinct unexplained outputs** opened. (Two of the 63 names were cut
+    to the same 60 characters, so 62 files were tested.)
+  - These fixed copies are diagnostics only: not docx4j's output, and not scored.
+- **Still refused after the fix (4):** `2d9166078a_file_24…`, `a04e2d2749_ooxml_style_link…`,
+  `a21c45464c_super_editor__shape_group…` and `e663016796_behavior__sd_2672_multipara_cell…`. Each has some
+  further defect.
+
+**So the 87 refusals come from:**
+- `w:t` in `w:del`: all 87;
+- `w14:paraId` ≥ 0x80000000 carried over from the input: 17;
+- `r:id`/`r:embed` left without a relationship by the hyperlink lookup bug: 8;
+- not yet known: 4.
+
+The driver now declines most repair prompts within seconds. It still timed out once (`a04e2d2749…`), and once
+saw a prompt it could not press.
 
 **Next.**
-- Narrow the 63 down with this Word: put back one part at a time from `next`, or strip one kind of markup, and
-  see which variant opens without the prompt.
-- See what Word for Windows says about the same files, since its error can name the part, line and column. See
-  `PLUTEXT_WINDOWS_BRIEF.md`.
+- Narrow down the remaining 4.
+- See what Word for Windows says about the same files (`PLUTEXT_WINDOWS_BRIEF.md`).
 
 ## Caveats
 
