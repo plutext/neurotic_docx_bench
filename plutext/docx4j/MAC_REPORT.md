@@ -184,9 +184,43 @@ ran to the timeout. Either way such a pair scores 0, and clicking Yes would mean
 - The other 70 have valid paraIds (pair `0a1badc333…`, the one in the crash report, among them). Their defect is
   not yet found.
 
-**Open.** Find the 70's defect offline (schema validation; diff each output against its `next` input), and see
-what Word for Windows says about the same files: its unreadable-content error can name the part, line and
-column. See `PLUTEXT_WINDOWS_BRIEF.md`.
+**Why the driver didn't answer the prompt.** `scripts/word_pdf.py` reads and answers Word's alerts through
+System Events UI scripting. Terminal.app, which ran the session, did not have Accessibility permission
+(`osascript is not allowed assistive access (-25211)`), so the driver never saw the prompt. Each refused file
+therefore waited out the AppleEvent timeout. Jason granted the permission on 2 December. A refused pair still
+scores 0, but now in seconds, and the prompt's text is logged.
+
+**Causes found offline (2 December), in docx4j 580a39da6 and the sample-derived wrapper.**
+- **Duplicate relationship id (the 5 "Refusing to add another rel" failures).** In every case, one image
+  relationship is used by two `a:blip`s in the same document.
+  - `Differencer.registerRelationship` runs once per reference. Each time, it adds a fresh copy of the
+    relationship with the same new id (`rId4Rblagh`) to `composedRels`.
+  - `composedRels` is a `HashMap<Relationship, Part>` keyed by object, so both copies survive. `handleRels` then
+    adds both, and docx4j refuses the second.
+  - Fix: register each new id once.
+- **Hyperlink relationships resolved against the wrong document (the 3 save failures, and more).**
+  - A hyperlink only in `next` has its `r:id` looked up in `base`'s relationships, and vice versa.
+  - When the id is absent there, the log says "Couldn't find rel rId13", and the output keeps a `w:hyperlink`
+    whose `r:id` has no relationship.
+  - When the id exists there, the wrong part is copied in. In `68526de79b…`, `rId7` is `base`'s theme.
+  - That part is renamed on adding (`theme12.xml`, `webSettings2.xml`). On save, docx4j then looks for it in its
+    source zip under the new name: `IOException: part '/word/theme/theme12.xml' not found`.
+  - So there are two defects: the side chosen in `diffx2wml.xslt`'s `w:hyperlink` handling, and saving a
+    lazily-loaded part renamed into another package.
+  - Text insertions and deletions are the right way round: `w:ins` text comes from `next`, `w:del` from
+    `base`.
+- **Effect on Word's refusals.**
+  - 8 of the 87 outputs (7 of the 70, 1 of the 17) have `r:id`/`r:embed` values with no relationship (163
+    hyperlinks and 3 images among the 7), which is enough for "unreadable content".
+  - One output (`dcf7dd476f…`) has no `word/_rels/document.xml.rels` at all.
+  - No output points a hyperlink, image, header or footer at a part of the wrong type.
+  - **63 have no relationship defect and valid paraIds.** Their cause is still open.
+
+**Next.**
+- Narrow the 63 down with this Word: put back one part at a time from `next`, or strip one kind of markup, and
+  see which variant opens without the prompt.
+- See what Word for Windows says about the same files, since its error can name the part, line and column. See
+  `PLUTEXT_WINDOWS_BRIEF.md`.
 
 ## Caveats
 
