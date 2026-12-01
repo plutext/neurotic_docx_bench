@@ -233,17 +233,40 @@ scores 0, but now in seconds, and the prompt's text is logged.
   `a21c45464c_super_editor__shape_group…` and `e663016796_behavior__sd_2672_multipara_cell…`. Each has some
   further defect.
 
+**The last 4, narrowed down with this Word (each step a Word open test).** Halving the body, then single
+elements:
+- **Inserted runs inside a deleted table row** (`2d9166078a…`, `a04e2d2749…`, `e663016796…`).
+  - In each one, the failing element is a table whose rows are marked deleted (`w:trPr/w:del`), but whose
+    cells still contain `w:ins` runs (4, 8 and 16 of them).
+  - With those `w:ins` removed from the deleted rows, all three opened.
+  - Rows marked inserted that contain `w:del` runs open fine.
+  - One other output (`dcf7dd476f…`) has 2 `w:ins` in a deleted row and still opened, so this is the trigger
+    in these three but not a rule.
+- **`mc:Choice` without `Requires`** (`a21c45464c…`).
+  - Each failing paragraph holds a deleted `mc:AlternateContent` (shapes and groups from `base`), and all 4 of
+    its `mc:Choice` elements have lost the mandatory `Requires` attribute. `base` had `wps`, `wpg`, `wps`,
+    `wps`.
+  - Restoring them made Word open the file.
+  - Likely cause: diffx moves a deleted element's attributes into the `del:` namespace. The CR-051 template
+    for a deleted `mc:AlternateContent`/`mc:Choice`/`mc:Fallback` (commit `1cff2cd5c`) copies only the
+    non-diffx attributes, and the general `@del:*` template drops the rest. So `del:Requires` is lost.
+  - The same element also has an `mc:Fallback` holding a `w:p` inside a paragraph.
+
 **So the 87 refusals come from:**
 - `w:t` in `w:del`: all 87;
 - `w14:paraId` ≥ 0x80000000 carried over from the input: 17;
 - `r:id`/`r:embed` left without a relationship by the hyperlink lookup bug: 8;
-- not yet known: 4.
+- inserted runs inside a deleted table row: 3;
+- `mc:Choice` that lost `Requires`: 1.
 
 The driver now declines most repair prompts within seconds. It still timed out once (`a04e2d2749…`), and once
 saw a prompt it could not press.
 
 **Next.**
-- Narrow down the remaining 4.
+- Fix these in docx4j: `text()` under `dfx:del`; the hyperlink rel side; registering each rel once; saving
+  renamed lazy parts; `del:` attributes on deleted `mc:` elements; `w:ins` in deleted rows; renumbering or
+  dropping paraIds that are out of range.
+- Then re-run step 3.
 - See what Word for Windows says about the same files (`PLUTEXT_WINDOWS_BRIEF.md`).
 
 ## Caveats
