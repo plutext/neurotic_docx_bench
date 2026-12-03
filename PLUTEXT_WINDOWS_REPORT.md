@@ -1,7 +1,9 @@
 # Why Word refuses docx4j's redlines: report of the Linux session
 
 Written 2 December 2026 by the Linux session, following `PLUTEXT_WINDOWS_BRIEF.md` on branch
-`plutext/docx4j-mac-findings`. Nothing here has been pushed, uploaded or posted. Word for Windows opened four synthetic files only, on Jason's word.
+`plutext/docx4j-mac-findings`. Nothing here has been pushed, uploaded or posted. This session sent Word for Windows four synthetic files only, on
+Jason's word. docx4j-76's rounds of docx4j's later outputs (`ndb-17-w1` to `w3`, also on Jason's word) are summarized
+under "Rerun".
 Per-pair data: `plutext/docx4j/linux_offline_findings.csv`. Work files are in `~/neurotic_bench_docx4j/`
 (scripts, outputs, analysis), outside the repository.
 
@@ -26,6 +28,12 @@ Per-pair data: `plutext/docx4j/linux_offline_findings.csv`. Work files are in `~
   `w:ins`, `w:del` in `w:del`). My check had skipped `w:t` with a `w:ins` between it and its `w:del`. Both files
   have `w:t` under a `w:del`, which docx4j's diff stretched around the insertions that follow. One of them
   (`0cf73436ac…`) opened on the Mac after the `w:delText` fix alone, so nesting is not a cause there.
+- **With docx4j-76's fixes, Word for Windows opens all 99 redlines tested silently** (round `ndb-17-w5`; pair 078
+  left out for an add-in task pane). Before the last fixes it opened 96 (`ndb-17-w1`). The 3 it
+  refused all come from one Strict source. docx4j's load of that source writes an embedded object's `w:objectEmbed`
+  outside its `mc:AlternateContent`, which Word refuses although the Transitional schema allows it (`ndb-17-w2`,
+  `ndb-17-w3`). With that fixed, the three opened repaired instead (`ndb-17-w4`), with a dangling VML image id
+  and runs nested in runs. With both of those fixed too, they open silently (`ndb-17-w5`).
 - **The paraId group isn't separate.** All 17 with `w14:paraId` ≥ 0x80000000 also have `w:t` under `w:del`, and
   Word opened the same inputs, overflow ids and all, to make its reference compares.
 
@@ -270,8 +278,149 @@ I've sent all four to docx4j-76.
   unchanged.
 - **Issues 2 to 4:** these go to Jason as separate docx4j defects, outside the compare.
 
-Whether Word opens the `c198d82a2` outputs needs a Word run: the Mac's step 3
-again, or a bridge round, which would need Jason's word since these files come from the corpus.
+**Text preservation** (`scripts/textcheck.py`, added later the same day). The checks above find markup defects, not
+lost content, so I added one more:
+- **The check:** accepting all changes in a redline should give `next`'s text, and rejecting them `base`'s.
+- **What it reads:** body text only (`w:t`, `w:delText`, `m:t`). Markup compatibility is read as Word reads it (the
+  first `mc:Choice`), and inserted or deleted rows count.
+- **How it compares:** as word-token multisets, with each input read with its own changes accepted.
+
+| Redlines | Accept = `next` exactly | Tokens missing on accept | Reject = `base` exactly | Tokens missing on reject |
+|---|---|---|---|---|
+| Word's references (control) | 93 / 100 | 40 | 93 / 100 | 25 |
+| docx4j `97384e3d` | 67 / 92 | 9,777 | 38 / 92 | 20,780 |
+| docx4j `c198d82a2` | 94 / 99 | 56 | 77 / 99 | 603 |
+| docx4j `5575860e3` | **100 / 100** | **0** | 79 / 100 | 590 |
+
+The figures for Word's references and `c198d82a2` were rerun after a fix: a first version of the check read Strict
+documents as empty, and docx4j-76 caught it. The `97384e3d` row is from that first version.
+`analyze.py` and `validate.py` have the same blind spot: they skip a part whose root isn't in the transitional
+namespace, so the 3 Strict pairs are checked there only as docx4j saves them, in transitional.
+
+- **Before the fixes, much of the text was lost.** The token-count paragraph matching and the swapped fallback lost
+  most of the text in a quarter to half of the redlines. Those were also the Mac's 5 scored files' conditions.
+- **At `c198d82a2`, two losses remain:**
+  1. **Deleted paragraphs are dropped**, neither shown nor marked deleted. 13 pairs lose over 30 % of `base`'s text
+     on reject, 11 of them where `next` has a body-level table and `base` only paragraphs. In
+     `053db61e03…`/`bf1e40dbc1…`, rejecting everything gives an empty document.
+  2. **Equation text is lost.** Deleted equations disappear (`4edcbf241a…`), and kept ones have empty `m:t`
+     (`301e302820…`). docx4j-76 found this independently and is fixing it.
+
+Word would not refuse these files, but they misreport the change. Both are with docx4j-76.
+
+**Rerun at docx4j `5575860e3`.** docx4j-76 then committed these fixes, all local and unpushed:
+- the deleted-drawing values;
+- the Strict load;
+- content-type overrides only for written parts;
+- text boxes, VML Fallbacks and object drawings in diffx;
+- a binary part missing from the zip no longer failing the save;
+- equations marked as Word marks them (`m:t` in `w:del`/`w:ins` inside `m:r`).
+
+Rebuilt and rerun here the same way:
+- **Compares:** 100 of 100.
+- **Structural checks:** no finding except the thumbnail relationship that `d72fd74138`'s own input names and
+  lacks.
+- **Text check:** accept = `next` exactly in all 100, no token missing. Reject = `base` exactly in 79, with 590
+  tokens still missing in the 11 table pairs.
+- **Schema errors:** 197 in 22 outputs. The new ones are the math runs' `w:ins`/`w:del`, which Word's own redlines
+  of those pairs also carry.
+
+Still open: in 11 pairs diffx aligns `base`'s paragraphs into the cells of a table that is only in `next`. That text
+is there as `w:delText`, but in rows marked inserted, so rejecting all changes loses it. docx4j-76 has the fix next,
+approved by Jason.
+
+**Word round.** Jason asked for Word to open the fixed outputs through the bridge. A first set of the
+`c198d82a2` outputs (`ndb-c198-w1`) was held before it ran and replaced by `ndb-5575-w1`: 100 open-only jobs on the
+`5575860e3` outputs, plus the `97384e3d` output of `0a1badc333…` as a known-bad control. It was handed to
+`docx4j-portfolio` on 2 December, then held before it ran. Jason asked docx4j-76 to run the next round instead, as
+`ndb-17-w1`, built from docx4j's later commits (`173ecd33b`, `fa8a7268d`, `731ac94db`, `46869028b`, and uncommitted
+work on formatting changes and diffx nesting), in the same shape with the same `x01` control. `ndb-5575-w1` was released unrun; neither it nor `ndb-c198-w1` was ever
+staged on the bridge. Jason confirmed `ndb-17-w1` in `docx4j-portfolio`'s session "without 078": job 078's
+document holds a sideloaded add-in's task pane, left out on the portfolio's recommendation. That round is
+docx4j-76's to report. In brief, measured on 2 December 2026 with Word 16.0.20326.20318 on Windows, 11:16 to
+12:08, open-only:
+- **The `x01` control:** repaired, as expected.
+- **96 of the 99 redlines:** silent.
+- **3 refused:** 004, 042 and 070, with "Word experienced an error trying to open the file" and no repair offered.
+  All three come from one Strict source document (`60697d46b7_strict01`: a chart with its workbook, SmartArt, an
+  embedded Excel object, WMF previews named `.bin`).
+  - **Cause:** docx4j's load of strict01, not its compare. strict01's embedded Excel object is an
+    `mc:AlternateContent`: its `mc:Choice Requires="v"` holds the VML form (`v:shape` + `o:OLEObject`), its
+    `mc:Fallback` the DrawingML form (`w:drawing` + `w:objectEmbed`). docx4j keeps the Fallback and writes it,
+    unwrapped, into a Transitional document. Word for Windows refuses a `w:objectEmbed` there, although the
+    Transitional schema's `CT_Object` allows it (`w:drawing`, then a choice that includes `w:objectEmbed`), so
+    schema validation passes. Two rounds docx4j-76 ran on 2 December with Word 16.0.20326.20318, open-only, both
+    `mu-00-control` checks silent:
+    - `ndb-17-w2` (12:40 to 12:41):
+      - strict01 itself (`60697d46b7…`, sha256-checked): silent.
+      - A plain docx4j load and save of strict01: **refused**.
+      - 042 and 004 with every run inside a run unwrapped: both still **refused**.
+    - `ndb-17-w3` (12:53 to 12:54), each changing only `word/document.xml` of that load and save:
+      - The object removed: silent.
+      - Only `w:objectEmbed` removed: silent.
+      - The object rewritten in VML form: silent.
+    - **Offline check:** `analyze.py`'s new `object_embed_unwrapped` rule flags exactly 004, 042 and 070 among the
+      `5575860e3` outputs (one each), and none of the 96 that opened. The `97384e3d` and `c198d82a2` outputs have
+      no `w:objectEmbed` (`97384e3d` failed to compare two of the three pairs); it first appears at `5575860e3`.
+    - **The commit:** docx4j-76 traced it to its `b176bea61` (between `c198d82a2` and `5575860e3`, checked here). Its
+      `mc-preprocessor.xslt` now converts a chosen Strict `mc:Fallback` (`apply-templates`) instead of copying it
+      unchanged (`copy-of`). Before that, the Fallback stayed in Strict namespaces and was dropped when docx4j
+      unmarshalled the part. The `c198d82a2` outputs of all three pairs have no `w:object` at all: the embedded
+      object was lost without a trace. No check of mine flagged that loss, since the text check counts text only.
+    - **The older cause, per docx4j-76:** the preprocessor keeps an `mc:AlternateContent` whole only under
+      Transitional `w:*` parents. Every Strict one is resolved, and the resolution prefers a Choice only for
+      `wps`/`wpg`/`wpc`, so `Requires="v"` loses to the Fallback. Its uncommitted prototype adds the Strict parents,
+      so the object keeps its VML Choice and its `w:objectEmbed` stays inside `mc:Fallback`, which
+      `object_embed_unwrapped` doesn't flag.
+    - **`ndb-17-w4`** (14:03 to 14:05, on Jason's word, both controls silent), with that prototype:
+      - The load and save of strict01: silent, with the Fallback and without it.
+      - 042, 004 and 070 compared again: **repaired** ("Word found unreadable content"), no longer refused.
+    - **What's left, checked here on the w4 files:** two candidates. Both are defects whichever one Word objects
+      to, so docx4j-76 proposes fixing both in `diffx2wml.xslt` and checking the outputs in one round, not a
+      one-variable round. Which of the two Word repairs may therefore stay unknown:
+      - **A dangling relationship id**, in all three. The object's VML `mc:Choice` has a `v:imagedata r:id`
+        (`rId18` in 042, `rId19` in 004 and 070) that `document.xml.rels` doesn't define. The compare's id
+        rewrite (`handleRels`) renamed the Fallback's `a:blip` (`rId20Lblagh`) but not the VML, and Word reads
+        the Choice. The prototype's load and save has the relationship, and no `ndb-17-w1` file has a dangling id.
+      - **Nested runs** (12 in 042, 14 in 004 and 070). The portfolio named them as the probable cause. But 004's
+        and 070's shape, `mc:Choice/w:ins/w:r/w:drawing`, is the one 027 and 029 have (4 each), and Word opened
+        those silently. 042's `mc:Choice/w:r/w:drawing`, and the object nested as `w:ins/w:r/w:object` in 004 and
+        070, occur in no file Word opened.
+    - **The fixes, checked offline here (not yet by Word):** docx4j-76's outputs of all 100 pairs from
+      `0b1a91a0c` (the Strict alternatives fix), `diffx2wml.xslt` changes (one run per run-level
+      `mc:AlternateContent`, VML `r:id`s renamed as `a:blip`'s are) and an unreleased diffx jar
+      (pageseeder/diffx#13). The stylesheet changes were committed afterwards as `ec9c088f8` (17:04, on
+      `VERSION_17_3_8`, unpushed; checked here that it exists and touches `diffx2wml.xslt`). I haven't rebuilt
+      from that commit:
+      - `object_embed_unwrapped`: 3 files at `5575860e3`, 0 now. `run_inside_run`: 5, now 0. No dangling `r:id`,
+        `mc:Choice` branches included.
+      - The one structural finding left is inherited from the inputs. In `accec0538a…` the `next` document's
+        `_rels/.rels` names a thumbnail the package doesn't hold, and docx4j keeps that relationship on purpose
+        (`6e937442f`). Word opened that pair silently in `ndb-17-w1`.
+      - Schema: 11 files with errors their `next` lacks, 10 at `5575860e3`, and none became clean. The new one,
+        `ba54c6632c…`, has `w:rFonts w:hint="cs"`, which my ECMA schema's `ST_Hint` lacks (later editions have it).
+        Its base document has it, and so does Word's own redline: `5575860e3` dropped it, and the new output
+        keeps it.
+      - Text: accept and reject views exact in 100 of 100.
+    - **`ndb-17-w5`** (16:16 to 17:03, Word 16.0.20326.20318, open-only, both controls silent): Word opened **all
+      99** redlines silently, 004, 042 and 070 included. The `x01` control was repaired, as expected. Each of the 99
+      files Word opened is byte-identical (sha256) to the output checked offline above.
+      - **What Word has not tested:** docx4j at `ec9c088f8` alone. The diffx change (pageseeder/diffx#13) is
+        unreleased and was called through a scratch driver patch. Without it, docx4j uses diffx 1.3.4's matching,
+        and its outputs differ from these.
+  - **Retracted: a run inside a run.** docx4j-76 first named it as the probable cause, and I confirmed the count
+    here: strict01's 12 run-level `mc:AlternateContent` drawings come out as `w:r/…/mc:Choice/w:r/w:drawing`
+    (`diffx2wml.xslt`'s `w:drawing` template), 12 in each refused file. `ndb-17-w2` shows Word refuses those files
+    with the nested runs removed, and two pairs with 4 nested runs each opened silently (`3539cf2404…`,
+    `36c5050fba…`, jobs 027 and 029). Nested runs don't cause the refusal; whether some shapes of them cause the
+    repair left after `ndb-17-w4` is open (above). `analyze.py` keeps the rule (`run_inside_run`).
+  - **Correction:** I first reported that 004's and 070's `chart1.xml` was still in Strict namespaces. It isn't. Its
+    elements are all Transitional, and the Strict URIs are only unused namespace declarations on three
+    `c16:uniqueId` extension elements. I had counted text occurrences, not element namespaces.
+- **Gaps in my checks:**
+  - Schema validation can't catch this: the Transitional schema allows the markup Word refuses.
+  - My validator reads `mc:Fallback`, never `mc:Choice`.
+  - Chart parts aren't schema-checked at all.
 
 ## Word for Windows test (2 December 2026)
 

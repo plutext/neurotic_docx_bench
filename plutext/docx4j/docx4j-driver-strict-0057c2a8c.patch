@@ -1,0 +1,20 @@
+diff --git a/docx4j-diffx/src/main/java/org/docx4j/diff/Docx4jDriver.java b/docx4j-diffx/src/main/java/org/docx4j/diff/Docx4jDriver.java
+index 35fabaf..85cb997 100644
+--- a/docx4j-diffx/src/main/java/org/docx4j/diff/Docx4jDriver.java
++++ b/docx4j-diffx/src/main/java/org/docx4j/diff/Docx4jDriver.java
+@@ -104,6 +104,7 @@ public class Docx4jDriver {
+ 		output.addNamespaces(seq2.getNamespaces());
+ 
+ 		DefaultXMLProcessor processor = new DefaultXMLProcessor();
++		processor.setStrictNesting(true);
+ 		processor.diff(seq1.tokens(), seq2.tokens(), flipped(output));
+ 	}
+ 
+@@ -124,6 +125,7 @@ public class Docx4jDriver {
+ 		// slices common start/end internally (as the legacy
+ 		// SequenceSlicer + DiffXFitopsy combination did)
+ 		MatrixXMLAlgorithm algorithm = new MatrixXMLAlgorithm();
++		algorithm.setStrictNesting(true);
+ 		algorithm.diff(seq1.tokens(), seq2.tokens(), flipped(formatter));
+ 	}
+ 
