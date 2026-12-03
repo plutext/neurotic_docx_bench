@@ -408,6 +408,17 @@ docx4j-76's to report. In brief, measured on 2 December 2026 with Word 16.0.2032
       - **What Word has not tested:** docx4j at `ec9c088f8` alone. The diffx change (pageseeder/diffx#13) is
         unreleased and was called through a scratch driver patch. Without it, docx4j uses diffx 1.3.4's matching,
         and its outputs differ from these.
+      - **That configuration, checked offline here on 3 December:**
+        - docx4j at `0057c2a8c` (pushed to GitHub, containing `ec9c088f8`), with the released diffx 1.3.4 and no
+          driver patch;
+        - built and run here the same way as before;
+        - all 100 pairs compare;
+        - the same structural, schema and text results as the outputs Word tested in `ndb-17-w5`: one inherited
+          thumbnail relationship, 11 files with schema errors, accept and reject exact in 100 of 100;
+        - no revision inside another;
+        - `document.xml` differs from `ndb-17-w5`'s in 32 pairs (3,716 insertions and 6,867 deletions, against
+          3,620 and 6,782), partly from docx4j-core commits after `0b1a91a0c`;
+        - Word hasn't opened these. `PLUTEXT_MAC_BRIEF.md` makes this configuration A of the Mac's rerun.
   - **Retracted: a run inside a run.** docx4j-76 first named it as the probable cause, and I confirmed the count
     here: strict01's 12 run-level `mc:AlternateContent` drawings come out as `w:r/…/mc:Choice/w:r/w:drawing`
     (`diffx2wml.xslt`'s `w:drawing` template), 12 in each refused file. `ndb-17-w2` shows Word refuses those files

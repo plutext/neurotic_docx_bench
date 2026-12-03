@@ -110,9 +110,21 @@ That score is what this run is for.
      - Use the newest commit on GitHub when you start: `0057c2a8c` on 3 December, or later. It must contain
        `ec9c088f8`, the last of the Word fixes (check with `git merge-base --is-ancestor ec9c088f8 HEAD`).
      - diffx is the released `pso-diffx` 1.3.4 that docx4j's pom names.
-     - Anyone can build this today. Neither Word has opened its redlines yet. Expect it to differ from B where
-       strict nesting matters: a deleted run or row written inside an inserted element, so that accepting or
-       rejecting doesn't give back either document, and Word may repair some files.
+     - Anyone can build this today. Neither Word has opened its redlines yet. docx4j-76 expected A to differ
+       from B where strict nesting matters: a deleted run or row written inside an inserted element, so that
+       accepting or rejecting doesn't give back either document.
+     - **The Linux session's offline pass of A, at `0057c2a8c` on 3 December, found no such case.** It ran the
+       same checks as on B's outputs:
+       - all 100 pairs compare;
+       - no structural defect except a thumbnail relationship that one `next` input names but doesn't hold;
+       - the same 11 files with schema errors as B;
+       - accepting all changes gives `next`'s text exactly, and rejecting all gives `base`'s exactly, in all 100;
+       - no revision inside another anywhere.
+     - **A's redlines still differ from B's in 32 pairs**, with 3,716 insertions and 6,867 deletions against
+       B's 3,620 and 6,782. Some of that comes from docx4j-core commits after B's `0b1a91a0c`, not from strict
+       nesting.
+     - These checks once missed defects Word refused (an unwrapped `w:objectEmbed`, runs inside runs), so
+       they are no promise of what Word for Mac will do.
      - `2532f5de2` stops the compare treating Word's save bookkeeping as changes: `w:rsid*`, `w14:paraId`,
        `w14:textId`, `w:proofErr` and `w:lastRenderedPageBreak`. On 3 December it was local, not pushed. If
        Jason pushes it before you start, A includes it. It changes redlines a lot where a pair's two sides were
